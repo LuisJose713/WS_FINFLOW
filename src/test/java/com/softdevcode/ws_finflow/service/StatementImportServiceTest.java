@@ -112,7 +112,21 @@ class StatementImportServiceTest {
         verify(transactions, times(1)).create(eq(4), any());
     }
 
-    @Test void rejectsForeignCurrencyAndTooLargeUploads() {
+    @Test void marksForeignCurrenciesWithoutBlockingMatchingPesoMovements() {
+        var preview = importer.preview(4, 12L, csv("Fecha;Descripción;Débito;Moneda\n" +
+            "20/11/2026;Mercado;25000;EUR\n" +
+            "20/11/2026;Mercado;25000;USD\n" +
+            "20/11/2026;Mercado;25000;Dólares\n" +
+            "20/11/2026;Mercado;25000;pesos colombianos\n"));
+
+        assertEquals(List.of("EUR", "USD", "UNKNOWN", "COP"),
+            preview.rows().stream().map(StatementImportService.Draft::currency).toList());
+        assertEquals(List.of("review", "review", "review", "ready"),
+            preview.rows().stream().map(StatementImportService.Draft::status).toList());
+        verifyNoInteractions(transactions);
+    }
+
+    @Test void rejectsUnsupportedFilesAndTooLargeUploads() {
         assertThrows(ResponseStatusException.class, () -> importer.preview(4,12L,
             new MockMultipartFile("file","banco.exe","application/octet-stream",new byte[]{1,2,3})));
         byte[] tooLarge = new byte[3*1024*1024+1];

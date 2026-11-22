@@ -122,8 +122,11 @@ public class StatementImportService {
                 ignored++;
                 continue;
             }
-            String currency = Optional.ofNullable(src.currency()).filter(s -> !s.isBlank())
-                .map(s -> normalize(s).contains("usd") ? "USD" : "COP").orElse("COP");
+            String statedCurrency = normalize(src.currency());
+            String currency = switch (statedCurrency) {
+                case "", "cop", "peso colombiano", "pesos colombianos" -> "COP";
+                default -> statedCurrency.matches("[a-z]{3}") ? statedCurrency.toUpperCase(Locale.ROOT) : "UNKNOWN";
+            };
             Long categoryId = suggestCategory(available, type, description);
             String status = "ready", note = "";
             if (!"COP".equals(currency)) {
@@ -136,11 +139,10 @@ public class StatementImportService {
                 status = "transfer";
                 note = "Posible transferencia: verifica que no sea entre tus propias cuentas.";
             }
-            if (type != null && existing.contains(key(date, amount, type, accountId, description))) {
+            if ("COP".equals(currency) && type != null && !existing.add(key(date, amount, type, accountId, description))) {
                 status = "duplicate";
                 note = "Posible duplicado: ya existe un movimiento igual en esta cuenta o archivo.";
             }
-            if (type != null) existing.add(key(date, amount, type, accountId, description));
             drafts.add(new Draft(src.rowNumber(), date, description, amount, type, categoryId, currency, status, note));
         }
         if (drafts.isEmpty())
